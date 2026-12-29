@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pastel Prints</title>
+<style>
+  body { font-family: Arial, sans-serif; background: #fdf6f9; color: #444; margin: 0; padding: 20px; text-align: center; }
+  h1 { color: #c77d9b; }
+  button { background: #c77d9b; color: white; border: 0; padding: 12px 24px; border-radius: 24px; font-size: 16px; cursor: pointer; margin: 10px; }
+  button:disabled { background: #ccc; }
+  .row { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; margin-top: 20px; }
+  .box { background: white; border-radius: 12px; padding: 12px; width: 340px; max-width: 100%; box-shadow: 0 2px 8px #0001; }
+  .box img { width: 100%; border-radius: 8px; }
+</style>
+</head>
+<body>
+<h1>Pastel Prints</h1>
+<p>Upload a photo of your favourite memory together. See it as a cartoon and as a page to colour.</p>
+<input type="file" id="file" accept="image/*">
+<br>
+<button id="go" disabled>Make my page</button>
+<p id="status"></p>
+<div class="row">
+  <div class="box"><h3>Cartoon</h3><img id="cartoon" alt=""></div>
+  <div class="box"><h3>Colour it yourself</h3><img id="sketch" alt=""></div>
+</div>
+
+<script>
+const fileInput = document.getElementById('file');
+const goBtn = document.getElementById('go');
+const statusEl = document.getElementById('status');
+let photoData = null;
+
+fileInput.addEventListener('change', () => {
+  const f = fileInput.files[0];
+  if (!f) return;
+  const img = new Image();
+  img.onload = () => {
+    const max = 1024;
+    const scale = Math.min(1, max / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.width * scale);
+    c.height = Math.round(img.height * scale);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    photoData = c.toDataURL('image/jpeg', 0.85);
+    goBtn.disabled = false;
+    statusEl.textContent = 'Photo ready.';
+  };
+  img.src = URL.createObjectURL(f);
+});
+
+async function generate(image, mode) {
+  const r = await fetch('/api/generate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ image, mode })
+  });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || 'Something went wrong');
+  return data.image;
+}
+
+goBtn.addEventListener('click', async () => {
+  goBtn.disabled = true;
+  try {
+    statusEl.textContent = 'Drawing your cartoon... please wait.';
+    const cartoon = await generate(photoData, 'cartoon');
+    document.getElementById('cartoon').src = cartoon;
+    statusEl.textContent = 'Now making the colouring page...';
+    const sketch = await generate(cartoon, 'sketch');
+    document.getElementById('sketch').src = sketch;
+    statusEl.textContent = 'Done!';
+  } catch (e) {
+    statusEl.textContent = 'Error: ' + e.message;
+  }
+  goBtn.disabled = false;
+});
+</script>
+</body>
+</html>
