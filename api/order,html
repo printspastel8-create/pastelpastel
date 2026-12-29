@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='UTF-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>Order - Pastel Prints</title>
+<style>
+body{font-family:Arial,sans-serif;background:#fdf6f9;color:#444;margin:0;padding:20px}
+.wrap{max-width:520px;margin:auto}
+h1{color:#c77d9b;text-align:center}
+label{display:block;margin-top:14px;font-weight:bold}
+input,select,textarea{width:100%;padding:10px;border:1px solid #ddd;border-radius:8px;font-size:16px;box-sizing:border-box}
+button{background:#c77d9b;color:#fff;border:0;padding:14px;border-radius:24px;font-size:17px;width:100%;margin-top:20px;cursor:pointer}
+button:disabled{background:#ccc}
+.total{background:#fff;border-radius:12px;padding:14px;margin-top:16px}
+.thumbs img{width:60px;height:60px;object-fit:cover;border-radius:6px;margin:3px}
+</style>
+</head>
+<body>
+<div class='wrap'>
+<h1>Order your coloring book</h1>
+<label>Your name</label><input id='name'>
+<label>Phone (WhatsApp)</label><input id='phone' type='tel'>
+<label>Email</label><input id='email' type='email'>
+<label>Full address</label><textarea id='address' rows='3'></textarea>
+<label>Country</label>
+<select id='country'><option value='IN'>India</option><option value='OTHER'>Outside India</option></select>
+<label>Number of pages</label>
+<select id='pages'><option>12</option><option>16</option><option>20</option><option>24</option></select>
+<label>Photos (one per page)</label>
+<input id='photos' type='file' accept='image/*' multiple>
+<div class='thumbs' id='thumbs'></div>
+<p id='count'></p>
+<div class='total' id='total'></div>
+<button id='send'>Send my order</button>
+<p id='msg'></p>
+</div>
+<script>
+var CFG = {
+  IN: { sym: 'Rs ', base: 799, extra: 40, ship: 60 },
+  OTHER: { sym: '$', base: 12, extra: 1, ship: 15 }
+};
+var photos = [];
+function $(id) { return document.getElementById(id); }
+function price() {
+  var c = CFG[$('country').value];
+  var pages = +$('pages').value;
+  var book = c.base + (pages - 12) * c.extra;
+  return { sym: c.sym, book: book, ship: c.ship, total: book + c.ship };
+}
+function showTotal() {
+  var p = price();
+  $('total').innerHTML = 'Book and 24 pencils: ' + p.sym + p.book + '<br>Shipping: ' + p.sym + p.ship + '<br><b>Total: ' + p.sym + p.total + '</b>';
+  $('count').textContent = photos.length + ' of ' + $('pages').value + ' photos added';
+}
+function shrink(file) {
+  return new Promise(function (ok) {
+    var img = new Image();
+    img.onload = function () {
+      var s = Math.min(1, 800 / Math.max(img.width, img.height));
+      var c = document.createElement('canvas');
+      c.width = Math.round(img.width * s);
+      c.height = Math.round(img.height * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      ok(c.toDataURL('image/jpeg', 0.6));
+    };
+    img.src = URL.createObjectURL(file);
+  });
+}
+$('photos').addEventListener('change', async function () {
+  var files = Array.from($('photos').files).slice(0, 24);
+  photos = [];
+  $('thumbs').innerHTML = '';
+  for (var f of files) {
+    var d = await shrink(f);
+    photos.push(d);
+    var im = document.createElement('img');
+    im.src = d;
+    $('thumbs').appendChild(im);
+  }
+  showTotal();
+});
+$('send').addEventListener('click', async function () {
+  var need = +$('pages').value;
+  if (!$('name').value || !$('phone').value || !$('address').value) {
+    $('msg').textContent = 'Please fill name, phone and address.';
+    return;
+  }
+  if (photos.length < need) {
+    $('msg').textContent = 'Please add ' + need + ' photos.';
+    return;
+  }
+  $('send').disabled = true;
+  $('msg').textContent = 'Sending...';
+  try {
+    var r = await fetch('/api/order', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: $('name').value, phone: $('phone').value, email: $('email').value,
+        address: $('address').value, country: $('country').value,
+        pages: need, photos: photos.slice(0, need)
+      })
+    });
+    var d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Failed');
+    $('msg').textContent = 'Thank you! Your order number is ' + d.id + '. We will contact you on WhatsApp.';
+  } catch (e) {
+    $('msg').textContent = 'Error: ' + e.message;
+    $('send').disabled = false;
+  }
+});
+$('country').onchange = showTotal;
+$('pages').onchange = showTotal;
+fetch('/api/country').then(function (r) { return r.json(); }).then(function (d) {
+  $('country').value = d.country === 'IN' ? 'IN' : 'OTHER';
+  showTotal();
+});
+showTotal();
+</script>
+</body>
+</html>
